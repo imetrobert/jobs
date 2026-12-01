@@ -1,7 +1,7 @@
 # jobs (Job Match) — read this first, it is the map
 
 Private job matcher at jobs.imetrobert.com. React + Vite static site on GitHub Pages;
-Supabase (shared project, `job_*` tables); a weekly GitHub Actions scan scores postings
+Supabase (shared project, `job_*` tables); a GitHub Actions scan (on demand only, via the in-app Refresh button) scores postings
 with the Gemini free tier. Maintenance steps: `RUNBOOK.md`. Setup history: `SETUP.md`
 (730 lines — read only the section you need, see the index below).
 
@@ -21,7 +21,7 @@ with the Gemini free tier. Maintenance steps: `RUNBOOK.md`. Setup history: `SETU
   `verify-links.js`, `generate-digest.js`
 - Edge function (cover letter/CV): `supabase/functions/generate-application/index.ts`
 - DB: `supabase/schema.sql` + `supabase/migrations/`
-- Workflows: `deploy.yml` (Pages, on push to main), `job-scan.yml` (Mondays 11:00 UTC + manual)
+- Workflows: `deploy.yml` (Pages, on push to main), `job-scan.yml` (manual only: the in-app Refresh button or Run workflow; no schedule)
 - Weekly output: `docs/weekly-digest.md` (committed by the scan)
 
 ## SETUP.md index (grep the heading, do not read the whole file)

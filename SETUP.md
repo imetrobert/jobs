@@ -8,7 +8,7 @@ Built to sit alongside your invoicing and ETF apps on the **same Supabase projec
 — same login, tables namespaced `job_` so they can't collide.
 
 ```
-You click "Refresh now" — or the weekly schedule fires (Mondays 11:00 UTC)
+You click "Refresh now" (the scan is on demand only, no schedule)
     │
     ▼
 job-scan.yml runs
@@ -722,7 +722,7 @@ jobs-app/
 │   ├── schema.sql                job_* tables, RLS, the job_ranked view
 │   └── functions/generate-application/   cover letter + CV edge function
 └── .github/workflows/
-    ├── job-scan.yml              weekly schedule (Mondays 11:00 UTC) + on-demand dispatch; writes docs/weekly-digest.md
+    ├── job-scan.yml              on-demand dispatch only (no schedule); writes docs/weekly-digest.md
     └── deploy.yml                build and publish to Pages
 ```
 
