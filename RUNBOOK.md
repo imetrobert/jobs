@@ -1,14 +1,13 @@
 # Runbook — jobs (phone-friendly, no terminal needed)
 
-## Monday scan did not run or failed
+## Scan did not run or failed (it runs only when you tap Refresh)
 1. GitHub → Actions → **Job scan** → open the latest run, read the first red step.
 2. Gemini 503 / quota: just re-run (Run workflow). The scan scores only unscored postings.
 3. `Invalid API key` / 401 from Supabase: rotate the secret (below).
-4. No run at all for weeks: GitHub pauses schedules after 60 days without repo activity.
-   Open Actions → Job scan → **Enable workflow**, then Run workflow.
+4. No run: the scan has no schedule since 2026-12-01. Tap **Refresh now** in the app, or Actions → Job scan → Run workflow.
 
 ## A company board shows a red error on the Sources tab
-The error is stored from the LAST scan, so after a fix it stays red until the next scan (tap Refresh, or wait for Monday).
+The error is stored from the LAST scan, so after a fix it stays red until the next scan (tap Refresh).
 - "Invalid time value" on a Workday board: fixed 2026-11-14 (PR #23, `workdayPostedAt()` in `scripts/sources.js`); red text from before that clears on the next scan.
 - 404 / "not found": the token is wrong. Tokens: ashby `lightspeedhq`, workable `mila-2`, greenhouse `coveoen`, smartrecruiters `Videotron` / `TransatAT1`; workday `<host>/<site>` such as `sunlife.wd3.myworkdayjobs.com/Experienced-Jobs`
   (open the employer's careers page in a browser, copy the address, and paste it on the Sources tab: it detects the type and token).

@@ -1,20 +1,10 @@
 name: Job scan
 
-# Weekly on Mondays at 11:00 UTC, plus on demand from the Actions tab or
-# from the "Refresh now" button in the app, which dispatches this workflow.
-#
-# The schedule used to be deliberately absent: scoring is the only part with
-# a running cost, and an unattended run spends quota without anyone there
-# to look at the result. That trade no longer holds, for two reasons.
-# First, a scan only scores postings it has never scored before, so a week
-# with nothing new costs nothing but the fetches (plain page loads and API
-# calls, no key, no quota, no bill). Second, every scheduled run now
-# writes docs/weekly-digest.md, so the spend is always summarized somewhere
-# a human will actually read it — the result is no longer fire-and-forget.
-#
-# The remaining staleness note still applies between runs: a list left
-# alone for weeks goes quietly stale. Weekly runs bound that to a week,
-# and the link-verification pass still hides anything that closed.
+# ON DEMAND ONLY (since 2026-12-01): runs when you tap "Refresh now" in the app (it
+# dispatches this workflow) or press Run workflow on the Actions tab. There is no schedule
+# on purpose: the free Gemini quota is shared with other work, and a scan nobody asked for
+# spends requests an issue regeneration may need. To bring the weekly run back, see
+# "Turn the weekly scan back on" in docs/common-edits.md.
 #
 # FREE TIER: Gemini usage here must never charge. The scan's per-run LLM
 # budget is MAX_SCORES_PER_RUN / SCORE_BATCH_SIZE (120 / 5 = at most 24
@@ -22,8 +12,6 @@ name: Job scan
 # sources can change which postings get scored, never how many. The digest
 # step makes zero model calls (plain formatting of rows already scored).
 on:
-  schedule:
-    - cron: '0 11 * * 1'   # Mondays 11:00 UTC
   workflow_dispatch:
     inputs:
       trigger:

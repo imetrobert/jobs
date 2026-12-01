@@ -30,9 +30,13 @@ Key: secret `GEMINI_API_KEY`.
 (default 5) near the `env:` block. Requests = max / batch, so keep it at or below 24. Also settable
 when you press Run workflow.
 
-## 6. Change when the scan runs
-`.github/workflows/job-scan.yml`: the `cron:` line (UTC). Default `0 11 * * 1` = Mondays 11:00 UTC.
-GitHub pauses schedules after 60 days of no repo activity: Actions → Job scan → Enable workflow.
+## 6. Turn the weekly scan back on (or change when it runs)
+`.github/workflows/job-scan.yml`: it has no schedule (removed 2026-12-01 to save the shared Gemini quota). To restore Mondays 11:00 UTC, add under `on:` above `workflow_dispatch:`:
+```
+  schedule:
+    - cron: '0 11 * * 1'
+```
+Cron is in UTC. A scan costs at most 24 Gemini requests.
 
 ## 7. Add a new job source type
 `scripts/sources.js` (one fetcher per kind, returns postings in the common shape). Then register the

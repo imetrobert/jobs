@@ -50,9 +50,9 @@ that Greenhouse, Lever, Ashby, SmartRecruiters, Workable, and Workday publish fo
 embedding company job boards.
 See SETUP.md for what that does and doesn't cost you in coverage.
 
-**Runs weekly, and tells you what it found.** The scan runs every Monday at
-11:00 UTC (`.github/workflows/job-scan.yml`), plus on demand from the Actions
-tab or the in-app Refresh button. After each run, a digest of the week's new
+**Runs when you ask, and tells you what it found.** The scan runs only on demand
+(`.github/workflows/job-scan.yml`): the in-app Refresh button or the Actions tab. It has no
+schedule, so it never uses Gemini quota unasked. After each run, a digest of the new
 roles at 35+ — the same bar the Jobs page shows — is written to
 `docs/weekly-digest.md` in this repo: title, company, score, location, link,
 and the scorer's fit line. The digest is plain formatting of rows already
