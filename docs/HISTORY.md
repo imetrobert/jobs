@@ -1,0 +1,13 @@
+# History and decisions (for free Claude)
+
+Read this only to learn WHY something is the way it is, or before reversing a decision. The current rules and recipes are in `CLAUDE.md` and `docs/common-edits.md`; always open the real file before editing. Condensed on 2026-12-01 from Robert's working notes. This repo is public, so no personal, financial or account details are kept here. When a significant change is made, add one dated line at the end.
+
+## What this is
+jobs.imetrobert.com (repo imetrobert/jobs): private job matcher behind the shared login (app id `job`). A GitHub Actions scan scores postings with the Gemini free tier (at most 24 requests per run via MAX_SCORES_PER_RUN and SCORE_BATCH_SIZE). Free tier only; no LinkedIn or Indeed scraping (he uses those apps himself, so this app focuses on other sources); link checks fail open.
+
+## Decisions and why
+- Since 2026-11-30 the scan runs only when he asks (Refresh button or Run workflow), with no weekly schedule, so it never uses shared Gemini quota unasked.
+- Refresh uses a fine-grained GitHub token saved in the browser (jobs repo only, Actions read/write, no expiry); the Jobs token box links to create a new one if rejected.
+- Company boards are added on the Sources page, no code: SmartRecruiters, Ashby, Workable, Greenhouse and Workday boards work. Workday boards need the right site token (RUNBOOK section "A company board shows a red error"). Some employers have no readable feed (use email alerts). JSearch stays off.
+- Workday postedOn is relative text, handled by workdayPostedAt(); a red error on Sources can be the stored error of an older scan, so run a new scan before debugging.
+- Scan scripts fail early with a clear message if Supabase rejects the key. Tables keep the job_ prefix with explicit grants and has_app_access('job').

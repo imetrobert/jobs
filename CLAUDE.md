@@ -36,3 +36,5 @@ Reading the results · Running costs · **When something goes wrong** (line ~640
 - Scan problem: Actions → Job scan → latest run log; then RUNBOOK.md.
 
 If something breaks (red check, failed run, no access): `docs/if-something-breaks.md` (open it first).
+
+Decisions and history (why things are the way they are; read only when asked why or before reversing a decision): `docs/HISTORY.md`.
