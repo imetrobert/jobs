@@ -1,0 +1,193 @@
+[scripts/scoring.js lines 318-509; generated piece, edit scripts/scoring.js itself]
+
+// Keyword lists arrive as free text and vary in shape between models: sometimes
+// semicolon-separated, sometimes an array, sometimes comma-separated. Normalize
+// to a single semicolon-delimited string so the UI can aggregate across matches
+// without re-parsing per model.
+function cleanTerms(value) {
+  const raw = Array.isArray(value) ? value.join(';') : String(value || '')
+  const seen = new Set()
+  const terms = []
+  for (const part of raw.split(/[;\n]+/)) {
+    const term = part.replace(/^[\s\-*•]+/, '').replace(/\s+/g, ' ').trim()
+    // Guard against a model returning a sentence instead of a term list.
+    if (!term || term.length > 60) continue
+    // Dedupe case-insensitively but keep the original casing — these are
+    // rendered to the user and fed back as the employer's own wording.
+    const key = term.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    terms.push(term)
+  }
+  return terms.length ? terms.join('; ') : null
+}
+
+const LOCATION_FITS = ['remote_montreal', 'onsite_close', 'onsite_far', 'remote_unclear', 'not_montreal']
+
+// Same gazetteer named in the LOCATION FIT prompt — used here as a code-level
+// check on onsite_close/onsite_far, not just a prompt instruction. Gemini has
+// gotten this wrong before (a Calgary-only posting classified as "Montreal,
+// farther out" — Calgary isn't within 3,000km of the gazetteer), and unlike
+// remote_montreal there's no quote to demand as verification for an onsite
+// claim — the posting's own location field is the ground truth instead.
+const MONTREAL_AREA =
+  /montr[ée]al|c[ôo]te[- ]saint-luc|\bndg\b|notre-dame-de-gr[âa]ce|hampstead|montreal west|snowdon|mount royal|westmount|saint-laurent|lachine|dorval|pointe-claire|kirkland|dollard-des-ormeaux|beaconsfield|griffintown|verdun|rosemont|hochelaga|\blaval\b|longueuil|brossard|terrebonne|vaudreuil|repentigny/i
+
+// Major Canadian cities that are NOT Montreal. A posting's own location
+// field naming one of these alongside "remote — Canada" language usually
+// means remote work is available FROM that city specifically, not
+// nationwide — code-level check for the same reason MONTREAL_AREA exists:
+// don't trust the model's reading of "Canada" as automatically blanket.
+const OTHER_CANADIAN_CITY =
+  /\btoronto\b|\bcalgary\b|\bvancouver\b|\bottawa\b|\bedmonton\b|\bwinnipeg\b|\bhalifax\b|\bmississauga\b|\bbrampton\b|\bhamilton\b|\bkitchener\b|\bwaterloo\b|\bvictoria\b|\bsaskatoon\b|\bregina\b|st\.?\s*john'?s|\bquebec city\b|\bgatineau\b|\bsurrey\b|\bburnaby\b|\brichmond\s+hill\b|london,?\s*on(tario)?\b/i
+
+function parseAssessment(raw, job) {
+  let score = clampScore(raw?.score)
+  const validTiers = ['exceptional', 'strong', 'possible', 'stretch', 'poor']
+  let tier = String(raw?.tier || '').toLowerCase()
+  if (!validTiers.includes(tier)) {
+    // Gemini has no schema enforcement, so derive the tier from the score
+    // rather than failing the row on a malformed label.
+    tier =
+      score >= 90 ? 'exceptional'
+      : score >= 75 ? 'strong'
+      : score >= 55 ? 'possible'
+      : score >= 35 ? 'stretch'
+      : 'poor'
+  }
+
+  let locationFit = LOCATION_FITS.includes(raw?.location_fit) ? raw.location_fit : null
+  let gaps = String(raw?.gaps || '').trim()
+
+  // A "remote_montreal" claim must come with the quote that backs it up —
+  // that quote requirement is the actual enforcement mechanism, not just
+  // the instruction to provide one. Gemini's prompt-following isn't
+  // perfect, and "confident yes, no evidence" is exactly the unsubstantiated
+  // charitable-reading failure this field exists to catch. Downgrading
+  // rather than trusting the label is the same fail-closed posture as the
+  // missing-location_fit case below.
+  let locationEvidence = ''
+  if (locationFit === 'remote_montreal') {
+    locationEvidence = String(raw?.location_evidence || '').trim()
+    if (!locationEvidence) locationFit = 'remote_unclear'
+  }
+
+  // A "remote — Canada" claim is undercut by the posting's own location
+  // field naming a DIFFERENT specific Canadian city — that combination
+  // usually means the remote eligibility is scoped to that city, not
+  // nationwide. Checked in code rather than left to the model's reading,
+  // same reasoning as the quote requirement above.
+  if (
+    locationFit === 'remote_montreal' &&
+    OTHER_CANADIAN_CITY.test(job.location || '') &&
+    !MONTREAL_AREA.test(job.location || '')
+  ) {
+    locationFit = 'remote_unclear'
+    locationEvidence = ''
+  }
+
+  // Same check for onsite_close/onsite_far: verify against the posting's
+  // own location field rather than trusting the model's geography. A city
+  // not in the gazetteer — Calgary, say — has no business being "farther
+  // out [but still Montreal]"; that's not a borderline call, it's wrong.
+  if (
+    (locationFit === 'onsite_close' || locationFit === 'onsite_far') &&
+    !MONTREAL_AREA.test(job.location || '')
+  ) {
+    locationFit = 'not_montreal'
+  }
+
+  // "not_montreal" keeps its real score — it's excluded from the default
+  // list by a query filter in Jobs.jsx (only shown behind the "worth
+  // negotiating" toggle), not by being nerfed here. That's deliberate:
+  // zeroing it would throw away a genuinely strong fit score for a role
+  // that's only excluded on location, not on merit.
+  //
+  // A MISSING location_fit does NOT get that treatment — "we don't
+  // actually know if this is workable from Montreal" is a real unknown,
+  // not a confirmed "not_montreal" classification, so it's hard-excluded
+  // (score zeroed) rather than left to slip through at full score.
+  // Gemini's responseSchema now enforces the field at the API level, so
+  // this should be rare — but it's exactly how Toronto-onsite,
+  // no-remote-mentioned postings were slipping through as "strong" matches
+  // before this field existed.
+  if (!locationFit) {
+    score = 0
+    tier = 'poor'
+    gaps = [gaps, 'Filtered: location fit could not be determined for this posting.'].filter(Boolean).join(' ')
+  }
+
+  return {
+    posting_id: job.id,
+    score,
+    tier,
+    why_fit: String(raw?.why_fit || '').trim(),
+    gaps,
+    overqualification_risk: String(raw?.overqualification_risk || '').trim() || null,
+    comp_assessment: String(raw?.comp_assessment || '').trim() || null,
+    ats_keywords_covered: cleanTerms(raw?.ats_keywords_covered),
+    ats_keywords_missing: cleanTerms(raw?.ats_keywords_missing),
+    pitch_angle: String(raw?.pitch_angle || '').trim(),
+    location_fit: locationFit,
+    location_evidence: locationFit === 'remote_montreal' ? locationEvidence || null : null,
+    negotiation_note:
+      locationFit === 'not_montreal' ? String(raw?.negotiation_note || '').trim() || null : null,
+    application_deadline: parseDeadline(raw?.application_deadline),
+  }
+}
+
+/**
+ * Score a batch of postings in one LLM call.
+ * Returns an array of verdicts; postings the model failed to return an
+ * assessment for are simply absent, so they stay unscored and get retried
+ * on the next run rather than being written with a bogus score.
+ */
+export async function scoreJobBatch(profile, jobs) {
+  if (!jobs.length) return []
+
+  const maxDesc = jobs.length > 1 ? 2500 : 6000
+  const jobsText = jobs
+    .map((j, i) => `### JOB ${i + 1}\n${postingBlock(j, maxDesc)}`)
+    .join('\n\n')
+
+  const prompt = `## CANDIDATE\n${profileBlock(profile)}\n\n## POSTINGS TO ASSESS\n${jobsText}\n\nAssess this candidate against ${
+    jobs.length === 1 ? 'this posting' : `each of these ${jobs.length} postings independently`
+  }. Return one assessment object per posting, each with "ref" set to its JOB number. Assess every posting; do not skip any.`
+
+  const { data, model } = await generateJSON({
+    system: SYSTEM,
+    prompt,
+    schema: BATCH_SCHEMA,
+    effort: 'low',
+  })
+
+  // Accept either the wrapped object or a bare array — Gemini sometimes
+  // returns the array directly despite the schema in the prompt.
+  const list = Array.isArray(data) ? data : data?.assessments
+  if (!Array.isArray(list)) throw new Error('Scorer did not return an assessments array')
+
+  const out = []
+  for (const raw of list) {
+    const idx = Number(raw?.ref) - 1
+    // Fall back to positional matching if `ref` is missing or nonsense, but
+    // only when the counts line up — otherwise verdicts land on wrong jobs.
+    const job =
+      Number.isInteger(idx) && idx >= 0 && idx < jobs.length
+        ? jobs[idx]
+        : list.length === jobs.length
+          ? jobs[out.length]
+          : null
+    if (!job) continue
+    out.push({ ...parseAssessment(raw, job), model })
+  }
+  return out
+}
+
+/** Single-posting convenience wrapper, used for re-scoring one job. */
+export async function scoreJob(profile, job) {
+  const [verdict] = await scoreJobBatch(profile, [job])
+  if (!verdict) throw new Error('Scorer returned no assessment')
+  return verdict
+}
+
+export { profileBlock, postingBlock }
