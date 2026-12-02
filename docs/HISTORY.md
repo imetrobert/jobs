@@ -17,3 +17,9 @@ jobs.imetrobert.com (repo imetrobert/jobs): private job matcher behind the share
 - Card: a failed status save is now shown (was silent).
 - Quick wins: search box on Matches; "New" label and count for roles scored since the last visit; marking Applied sets a follow-up a week out unless one exists.
 - No database change.
+
+## 2026-12-02: checks, why-this-score, salary filter
+- New Checks workflow and scripts/check_jobs.mjs (the repo had no automated checks).
+- "Why this score" on each card: overall fit band, screening keywords covered, location, overqualification risk, pay vs floor (src/lib/scoreBreakdown.js; label helpers moved there from JobCard.jsx).
+- Salary filter on Matches (src/lib/salary.js), remembered on the device.
+- Robert does not want email notifications from this app.

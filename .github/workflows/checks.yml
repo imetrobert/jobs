@@ -1,0 +1,23 @@
+name: Checks
+# Job Match checks (scripts/check_jobs.mjs): scan scripts parse, scan helpers, follow-ups, "Why this score"
+# and the salary filter. No network, no install. A red run emails Robert. Never blocks a deploy.
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/**', 'src/lib/**', '.github/workflows/checks.yml']
+  pull_request:
+  schedule:
+    - cron: '41 13 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci --silent --no-audit --no-fund
+      - run: node scripts/check_jobs.mjs

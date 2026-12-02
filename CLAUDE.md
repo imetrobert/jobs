@@ -29,6 +29,9 @@ Why not LinkedIn/Indeed · 1 tables · 2 feed keys · 3 Gemini scorer · 5 repo 
 6 profile · Getting past screening · 7 company boards · 8 Refresh button ·
 Reading the results · Running costs · **When something goes wrong** (line ~640) · Layout
 
+## Checks
+`node scripts/check_jobs.mjs` (no install, no network): scan scripts parse, scan helpers, follow-ups, "Why this score" (`src/lib/scoreBreakdown.js`) and the salary filter (`src/lib/salary.js`). Runs in the Checks workflow. Run it after any change to `scripts/` or `src/lib/`.
+
 ## Cheap-change guide
 - Step-by-step recipes for the usual edits: `docs/common-edits.md` (open it first).
 - Copy/text change: edit the one component, commit to main, Pages redeploys (~1 min).

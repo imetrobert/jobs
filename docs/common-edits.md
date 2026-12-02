@@ -65,3 +65,12 @@ Actions: latest Job scan and Deploy runs are green; open jobs.imetrobert.com, Jo
   `src/components/JobCard.jsx`; change 7 there). Status save errors are shown on the card.
 - The scan sends long id lists in batches of 100 (`inBatches` in `scripts/run-job-scan.js`); use it for
   any new `.in(...)` on a list that can grow.
+
+## "Why this score" and the salary filter (added 2026-12-02)
+- "Why this score" on each card is built from what the scorer already stores (no re-scoring):
+  `src/lib/scoreBreakdown.js` (score bands `TIER_BANDS` mirror the bands in `scripts/scoring.js`;
+  keep them equal). Thresholds for ✓ / ✕ are in `scoreBreakdown()`.
+- Salary filter on Matches: `src/lib/salary.js` (`SALARY_FLOORS` = the choices; hourly figures under
+  1,000 are multiplied by 2,080). The choice is remembered on the device.
+- No email notifications from this app, by Robert's choice.
+- After any change: `node scripts/check_jobs.mjs`.
