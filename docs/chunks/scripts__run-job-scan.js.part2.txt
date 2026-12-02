@@ -1,0 +1,433 @@
+[scripts/run-job-scan.js lines 563-994; generated piece, edit scripts/run-job-scan.js itself]
+
+  try {
+    const { data: profile, error: profErr } = await db
+      .from('job_profile')
+      .select('*')
+      .eq('id', 1)
+      .single()
+    if (profErr) throw new Error(`Could not load profile: ${profErr.message}`)
+    if (!profile.resume_text && !profile.summary) {
+      throw new Error('Profile is empty — fill in the Profile tab before scanning')
+    }
+
+    const { data: sources, error: srcErr } = await db
+      .from('job_sources')
+      .select('*')
+      .eq('enabled', true)
+    if (srcErr) throw new Error(`Could not load sources: ${srcErr.message}`)
+
+    const queries = buildQueries(profile)
+    const locations = buildLocations(profile)
+    console.log(`Profile targets: ${queries.join(' | ')}`)
+    console.log(`Sources enabled: ${sources.length}`)
+
+    // ---- fetch ----
+    const raw = []
+    // source key ('ashby:acme') -> every posting id that board still lists.
+    const boardIndex = new Map()
+    for (const src of sources) {
+      const adapter = ADAPTERS[src.kind]
+      if (!adapter) {
+        console.warn(`  skip ${src.label}: no adapter for kind "${src.kind}"`)
+        continue
+      }
+      try {
+        const rows = await adapter({
+          token: src.token,
+          label: src.label,
+          queries,
+          locations,
+          env: process.env,
+        })
+        console.log(`  ${src.label}: ${rows.length}`)
+        raw.push(...rows)
+        // Only reached when the adapter SUCCEEDED. A board that threw tells us
+        // nothing about what it does or doesn't still list, and must never be
+        // read as "everything on it is closed".
+        indexCompleteBoard(boardIndex, src, rows)
+        await db
+          .from('job_sources')
+          .update({ last_ok_at: new Date().toISOString(), last_error: null })
+          .eq('id', src.id)
+      } catch (err) {
+        console.warn(`  ${src.label}: FAILED — ${err.message}`)
+        await db.from('job_sources').update({ last_error: err.message }).eq('id', src.id)
+      }
+    }
+    stats.fetched = raw.length
+
+    // ---- dedupe within this run ----
+    const byPrint = new Map()
+    for (const job of raw) {
+      if (!job.title || !job.title.trim()) continue
+      const fp = fingerprint(job)
+      const existing = byPrint.get(fp)
+      if (!existing) {
+        byPrint.set(fp, {
+          ...job,
+          fingerprint: fp,
+          source_ids: { [job.source]: job.source_id },
+          // Which feed the kept URL came from — not necessarily the feed the
+          // rest of the row came from, once a better link wins below.
+          url_source: job.url ? job.source : null,
+        })
+        continue
+      }
+      // Same role from a second feed: keep the richest description and record
+      // the extra source id, so the row shows every place it was found.
+      existing.source_ids[job.source] = job.source_id
+      if ((job.description || '').length > (existing.description || '').length) {
+        existing.description = job.description
+      }
+      // Link to the most authoritative copy, not merely the first one seen.
+      // Feed order is whatever order the sources table happens to be in, so
+      // "first wins" was effectively picking the link at random — and an
+      // aggregator's link is markedly more likely to outlive the posting.
+      if (job.url && (!existing.url || urlRank(job.source) > urlRank(existing.url_source))) {
+        existing.url = job.url
+        existing.url_source = job.source
+      }
+      // Prefer a genuinely published figure over an aggregator's estimate,
+      // even when the estimate arrived first.
+      if (
+        (existing.salary_min == null && job.salary_min != null) ||
+        (existing.salary_predicted && !job.salary_predicted && job.salary_min != null)
+      ) {
+        existing.salary_min = job.salary_min
+        existing.salary_max = job.salary_max
+        existing.salary_currency = job.salary_currency || existing.salary_currency
+        existing.salary_predicted = Boolean(job.salary_predicted)
+      }
+      existing.remote = existing.remote || job.remote
+    }
+    let unique = [...byPrint.values()]
+    console.log(`Deduped: ${raw.length} → ${unique.length}`)
+
+    // ---- drop anything thrown away in the app ----
+    // Deleting a posting in the browser is not enough on its own: the feeds
+    // still carry the role, so without this it would be re-imported here,
+    // re-scored (an LLM call), and back in the list within the hour. The
+    // suppression list is keyed on fingerprint rather than posting id
+    // precisely because the id is what changes on re-import.
+    const { data: dismissedRows, error: dismissedErr } = await selectAll(() =>
+      db.from('job_dismissed').select('fingerprint, title, company, reason')
+    )
+    if (dismissedErr) {
+      // Fail loudly. Carrying on would silently resurrect every role that was
+      // ever thrown away, which is worse than a failed run.
+      throw new Error(`Could not load the dismissed list: ${dismissedErr.message}`)
+    }
+
+    // Dismissals are keyed on the fingerprint, so changing how fingerprints
+    // are computed would silently un-dismiss everything thrown away before
+    // the change — the roles would come straight back. The stored title and
+    // company exist for exactly this: re-derive the key with the CURRENT
+    // scheme and honour both. Rows are then rewritten under the new key so
+    // this only has to happen once.
+    const dismissed = new Set()
+    const rekeyed = []
+    for (const d of dismissedRows || []) {
+      dismissed.add(d.fingerprint)
+      if (!d.title) continue
+      const current = fingerprint({ title: d.title, company: d.company })
+      if (current !== d.fingerprint) {
+        dismissed.add(current)
+        rekeyed.push({ old: d.fingerprint, row: { ...d, fingerprint: current } })
+      }
+    }
+    if (rekeyed.length) {
+      const { error: rekeyErr } = await db
+        .from('job_dismissed')
+        .upsert(rekeyed.map(r => r.row), { onConflict: 'fingerprint' })
+      if (rekeyErr) {
+        // Not fatal: `dismissed` already covers both keys for this run, so
+        // nothing resurfaces. It just gets retried next time.
+        console.warn(`Could not re-key dismissed rows: ${rekeyErr.message}`)
+      } else {
+        // Only drop the superseded rows once the new ones are safely stored.
+        const { error: dropErr } = await db
+          .from('job_dismissed')
+          .delete()
+          .in('fingerprint', rekeyed.map(r => r.old))
+        if (dropErr) console.warn(`Could not drop superseded dismissals: ${dropErr.message}`)
+        console.log(`Re-keyed ${rekeyed.length} dismissal(s) onto the current fingerprint scheme`)
+      }
+    }
+    if (dismissed.size) {
+      const before = unique.length
+      unique = unique.filter(j => !dismissed.has(j.fingerprint))
+      if (before !== unique.length) {
+        console.log(`Suppressed: ${before - unique.length} re-imported roles you had thrown away`)
+      }
+      // Dismissed postings are deliberately left in job_postings. The filter
+      // above already keeps them from being re-imported or re-scored, and the
+      // app filters them out of every list, so the row is inert.
+      //
+      // Deleting it would not be tidying up: job_matches and job_applications
+      // both cascade from job_postings, so sweeping a dismissed posting throws
+      // away its match write-up, its application status and any generated
+      // cover letter — for every user of this project, not just whoever
+      // dismissed it. See lib/dismiss.js.
+    }
+
+    // ---- persist postings ----
+    const now = new Date().toISOString()
+    const rows = unique.map(j => ({
+      fingerprint: j.fingerprint,
+      // Follows the URL, not the first feed that happened to return the role:
+      // the UI reads this to explain where the link goes (and to offer the
+      // Adzuna fallback search), so it has to describe the link that's
+      // actually on the card. source_ids keeps the full record of every feed.
+      source: j.url_source || j.source,
+      source_ids: j.source_ids,
+      title: j.title.trim(),
+      company: j.company || null,
+      location: j.location || null,
+      remote: Boolean(j.remote),
+      url: j.url || null,
+      description: j.description || null,
+      salary_min: j.salary_min ?? null,
+      salary_max: j.salary_max ?? null,
+      salary_currency: j.salary_currency || null,
+      salary_predicted: Boolean(j.salary_predicted),
+      posted_at: toISO(j.posted_at),
+      last_seen_at: now,
+      stale: false,
+    }))
+
+    for (let i = 0; i < rows.length; i += 200) {
+      const chunk = rows.slice(i, i + 200)
+      const { error } = await db
+        .from('job_postings')
+        .upsert(chunk, { onConflict: 'fingerprint', ignoreDuplicates: false })
+      if (error) throw new Error(`Upsert failed: ${error.message}`)
+    }
+
+    // ---- re-apply verdicts the upsert just cleared ----
+    // Every row above was written with stale=false, which is correct for the
+    // "stopped appearing in the feeds" signal: it was in a feed, so it is not
+    // absent. It is wrong for a posting whose page we have already fetched and
+    // found closed — aggregators re-list those for weeks, so without this they
+    // would resurface at full score on every single scan.
+    //
+    // The verdict only holds while the URL is unchanged. If a later scan found
+    // the same role at a better link (an ATS page replacing an aggregator's),
+    // the old verdict says nothing about the new URL, so it is cleared and the
+    // row is re-checked below.
+    const { data: deadRows, error: deadErr } = await selectAll(() =>
+      db.from('job_postings').select('id, url, link_checked_url').eq('link_status', 'dead')
+    )
+    if (deadErr) {
+      console.warn(`Could not re-apply confirmed-dead links: ${deadErr.message}`)
+    } else if (deadRows.length) {
+      const sameUrl = deadRows.filter(r => r.url && r.url === r.link_checked_url).map(r => r.id)
+      const newUrl = deadRows.filter(r => !r.url || r.url !== r.link_checked_url).map(r => r.id)
+      if (sameUrl.length) {
+        const { error } = await db
+          .from('job_postings')
+          .update({ stale: true })
+          .in('id', sameUrl)
+          .eq('stale', false)
+        if (error) console.warn(`Could not keep dead links hidden: ${error.message}`)
+      }
+      if (newUrl.length) {
+        const { error } = await db
+          .from('job_postings')
+          .update({ link_status: null, link_note: null })
+          .in('id', newUrl)
+        if (error) console.warn(`Could not reset link status on relinked postings: ${error.message}`)
+      }
+      console.log(`Confirmed-dead links kept hidden: ${sameUrl.length}` +
+        (newUrl.length ? ` (${newUrl.length} relinked, will be re-checked)` : ''))
+    }
+
+    // ---- retire rows written under an older fingerprint scheme ----
+    await convergeLegacyFingerprints(db, new Set(rows.map(r => r.fingerprint)))
+
+    // ---- close anything its own ATS board has stopped listing ----
+    // Runs before scoring so a role that has already been taken down never
+    // costs an LLM call, and never reaches the list at all.
+    await closeMissingFromBoards(db, boardIndex, stats)
+
+    // ---- find what still needs scoring ----
+    // Two plain queries rather than an embedded "is null" filter — the
+    // anti-join form is easy to get subtly wrong in PostgREST and silently
+    // returns everything, which would re-score the whole table every run.
+    const { data: live, error: liveErr } = await selectAll(() =>
+      db
+        .from('job_postings')
+        .select('*')
+        .eq('stale', false)
+        .order('posted_at', { ascending: false, nullsFirst: false })
+    )
+    if (liveErr) throw new Error(`Could not list postings: ${liveErr.message}`)
+
+    const { data: scoredRows, error: scoredErr } = await selectAll(() =>
+      db.from('job_matches').select('posting_id')
+    )
+    if (scoredErr) throw new Error(`Could not list existing matches: ${scoredErr.message}`)
+
+    const alreadyScored = new Set((scoredRows || []).map(r => r.posting_id))
+    const unscored = live.filter(p => !alreadyScored.has(p.id))
+
+    stats.new_postings = unscored.length
+    console.log(`Unscored postings: ${unscored.length}`)
+
+    const queue = []
+    for (const job of unscored) {
+      const reason = prefilterReason(profile, job)
+      if (reason) {
+        // Record a cheap 'poor' verdict so it isn't re-examined every run.
+        queue.push({ job, skip: reason })
+      } else {
+        queue.push({ job, skip: null })
+      }
+    }
+
+    const skipped = queue.filter(q => q.skip)
+    if (skipped.length) {
+      const { error } = await db.from('job_matches').upsert(
+        skipped.map(({ job, skip }) => ({
+          posting_id: job.id,
+          score: 0,
+          tier: 'poor',
+          why_fit: '',
+          gaps: `Filtered before scoring: ${skip}.`,
+          pitch_angle: '',
+          model: 'prefilter',
+        })),
+        { onConflict: 'posting_id' }
+      )
+      if (error) console.warn(`Could not record prefiltered rows: ${error.message}`)
+      console.log(`Prefiltered out: ${skipped.length}`)
+    }
+
+    const toScore = queue.filter(q => !q.skip).map(q => q.job).slice(0, MAX_SCORES_PER_RUN)
+    const batches = []
+    for (let i = 0; i < toScore.length; i += BATCH_SIZE) {
+      batches.push(toScore.slice(i, i + BATCH_SIZE))
+    }
+    const provider = activeProvider()
+    console.log(
+      `Scoring ${toScore.length} postings in ${batches.length} batches of ${BATCH_SIZE} ` +
+        `(provider: ${provider}${provider === 'gemini' ? `, paced at ${GEMINI_RPM} req/min` : ''})`
+    )
+
+    const titleOf = j => `${j.title} @ ${j.company || '?'}`
+
+    for (const [n, batch] of batches.entries()) {
+      try {
+        const verdicts = await scoreJobBatch(profile, batch)
+        if (verdicts.length) {
+          // Persist per batch, not at the end: if the daily quota runs out
+          // mid-scan, everything scored so far is already saved.
+          const { error } = await db.from('job_matches').upsert(
+            verdicts.map(v => ({ ...v, scored_at: new Date().toISOString() })),
+            { onConflict: 'posting_id' }
+          )
+          if (error) throw new Error(error.message)
+          stats.scored += verdicts.length
+        }
+        const byId = new Map(verdicts.map(v => [v.posting_id, v]))
+        for (const job of batch) {
+          const v = byId.get(job.id)
+          console.log(
+            v
+              ? `  ${String(v.score).padStart(3)} ${v.tier.padEnd(11)} ${titleOf(job)}`
+              : `  ??? (no assessment returned) ${titleOf(job)}`
+          )
+        }
+        console.log(`  — batch ${n + 1}/${batches.length} done (${stats.scored} scored so far)`)
+      } catch (err) {
+        // Keep the first failure: it is almost always the real cause, and the
+        // run summary reports it so a scan that scored nothing can't look
+        // like a success.
+        if (!scoringError) scoringError = err.message
+        if (err instanceof QuotaExhaustedError) {
+          console.warn(`\n${err.message}`)
+          quotaStopped = true
+          break
+        }
+        // One bad batch shouldn't abort the run; those postings stay unscored
+        // and are retried next time.
+        console.warn(`  batch ${n + 1} failed: ${err.message}`)
+      }
+    }
+
+    // A run that tried to score and scored nothing is a failed run, however
+    // gracefully it stopped. Reporting "ok" here hid a broken API key across
+    // three consecutive scans.
+    if (toScore.length > 0 && stats.scored === 0) {
+      throw new Error(
+        `Scoring failed for all ${toScore.length} postings. First error: ${scoringError || 'unknown'}`
+      )
+    }
+
+    // ---- verify the links actually still lead to an open posting ----
+    // The one check that catches what every other signal here misses: a role
+    // still sitting in an aggregator's index, freshly re-seen this run, that
+    // the employer closed a fortnight ago. Runs after scoring so the budget
+    // can be spent on the postings that scored well enough to be shown.
+    await verifyPostingLinks(db, stats)
+
+    // ---- age out postings that stopped appearing ----
+    const cutoff = new Date(Date.now() - STALE_AFTER_DAYS * 86400_000).toISOString()
+    const { error: staleErr } = await db
+      .from('job_postings')
+      .update({ stale: true })
+      .lt('last_seen_at', cutoff)
+      .eq('stale', false)
+    if (staleErr) console.warn(`Could not mark stale postings: ${staleErr.message}`)
+
+    // ---- age out postings whose OWN stated deadline has passed ----
+    // A stronger, immediate signal than "stopped appearing in feeds" —
+    // straight from the posting's own text, when it states one at all.
+    const today = new Date().toISOString().slice(0, 10)
+    const { data: expired, error: expiredErr } = await selectAll(() =>
+      db
+        .from('job_matches')
+        .select('posting_id')
+        .not('application_deadline', 'is', null)
+        .lt('application_deadline', today)
+    )
+    if (expiredErr) {
+      console.warn(`Could not check deadline-expired postings: ${expiredErr.message}`)
+    } else if (expired.length) {
+      const { error } = await db
+        .from('job_postings')
+        .update({ stale: true })
+        .in('id', expired.map(e => e.posting_id))
+        .eq('stale', false)
+      if (error) console.warn(`Could not mark deadline-expired postings: ${error.message}`)
+      else console.log(`Marked ${expired.length} postings stale — their own stated deadline has passed.`)
+    }
+
+    await db
+      .from('job_runs')
+      .update({ status: 'ok', ...stats, finished_at: new Date().toISOString() })
+      .eq('id', run.id)
+
+    console.log(
+      `\nDone. fetched=${stats.fetched} new=${stats.new_postings} scored=${stats.scored} ` +
+        `links_checked=${stats.links_checked} links_dead=${stats.links_dead}`
+    )
+    if (quotaStopped) {
+      console.log('Stopped early on the daily LLM quota — the remainder is scored on the next run.')
+    }
+  } catch (err) {
+    console.error(`Scan failed: ${err.message}`)
+    await db
+      .from('job_runs')
+      .update({
+        status: 'error',
+        ...stats,
+        error: err.message,
+        finished_at: new Date().toISOString(),
+      })
+      .eq('id', run.id)
+    process.exit(1)
+  }
+}
+
+main()

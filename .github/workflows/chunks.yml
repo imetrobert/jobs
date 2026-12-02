@@ -1,0 +1,30 @@
+name: Chunks for free Claude
+# Cuts every code file over 30 KB into ~25 KB pieces (docs/chunks/) with an index, so free Claude,
+# which reads only whole raw links and stops near 100 KB, can open just the piece it needs.
+# Script: scripts/chunks.py (identical in every repo of the estate). Never edit docs/chunks/ by hand.
+on:
+  push:
+    branches: [ main ]
+    paths-ignore: [ 'docs/chunks/**' ]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: chunks
+  cancel-in-progress: true
+jobs:
+  chunks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the pieces
+        run: python3 scripts/chunks.py
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A docs/chunks
+          if git diff --cached --quiet; then echo "Pieces already current."; exit 0; fi
+          git commit -m "chore: refresh docs/chunks for free Claude [skip ci]"
+          for i in 1 2 3 4; do git push && exit 0; git pull --rebase origin main || exit 1; done
+          exit 1
