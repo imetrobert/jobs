@@ -1,4 +1,4 @@
-[scripts/run-job-scan.js lines 1-562; generated piece, edit scripts/run-job-scan.js itself]
+[scripts/run-job-scan.js lines 1-561; generated piece, edit scripts/run-job-scan.js itself]
 // Weekly (or on-demand) job scan.
 //
 // Fetch → normalize → dedupe → prefilter → score → persist.
@@ -178,6 +178,21 @@ function indexCompleteBoard(index, src, rows) {
 // object cannot be re-ranged once executed.
 const PAGE_SIZE = 1000
 
+// A list filter (.in) travels in the request address. Past a couple of hundred ids the address is too long
+// and the database refuses it, so long lists are sent in batches. The lists of confirmed-dead links and
+// deadline-expired postings grow with every scan, so without this those updates would start failing
+// (only a warning) and closed roles would quietly come back. Returns the first error, if any.
+const IN_BATCH = 100
+async function inBatches(ids, run) {
+  let firstError = null, data = []
+  for (let i = 0; i < ids.length; i += IN_BATCH) {
+    const r = await run(ids.slice(i, i + IN_BATCH))
+    if (r?.error && !firstError) firstError = r.error
+    if (Array.isArray(r?.data)) data = data.concat(r.data)
+  }
+  return { data, error: firstError }
+}
+
 async function selectAll(build) {
   const out = []
   for (let from = 0; ; from += PAGE_SIZE) {
@@ -295,8 +310,8 @@ async function convergeLegacyFingerprints(db, writtenThisRun) {
   })
   if (!stale.length) return
 
-  const { data: tracked, error: appErr } = await selectAll(() =>
-    db.from('job_applications').select('posting_id').in('posting_id', stale.map(p => p.id))
+  const { data: tracked, error: appErr } = await inBatches(stale.map(p => p.id), ids =>
+    db.from('job_applications').select('posting_id').in('posting_id', ids)
   )
   if (appErr) {
     console.warn(`Fingerprint convergence skipped — could not check applications: ${appErr.message}`)
@@ -306,10 +321,9 @@ async function convergeLegacyFingerprints(db, writtenThisRun) {
   const removable = stale.filter(p => !keep.has(p.id))
 
   if (removable.length) {
-    const { error: delErr } = await db
-      .from('job_postings')
-      .delete()
-      .in('id', removable.map(p => p.id))
+    const { error: delErr } = await inBatches(removable.map(p => p.id), ids =>
+      db.from('job_postings').delete().in('id', ids)
+    )
     if (delErr) {
       console.warn(`Could not retire superseded postings: ${delErr.message}`)
       return
@@ -546,18 +560,3 @@ async function verifyPostingLinks(db, stats) {
       `${unknown} could not be verified (still shown, with a caveat).`
   )
 }
-
-// ---------- main ----------
-
-async function main() {
-  const trigger = process.env.SCAN_TRIGGER === 'manual' ? 'manual' : 'schedule'
-  const { data: run, error: runErr } = await db
-    .from('job_runs')
-    .insert({ status: 'running', trigger })
-    .select()
-    .single()
-  if (runErr) throw new Error(`Could not open run log: ${runErr.message}`)
-
-  const stats = { fetched: 0, new_postings: 0, scored: 0, links_checked: 0, links_dead: 0 }
-  let quotaStopped = false
-  let scoringError = null
