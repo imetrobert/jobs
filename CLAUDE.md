@@ -44,3 +44,9 @@ Decisions and history (why things are the way they are; read only when asked why
 
 ## Free Claude (raw links only)
 Big files are cut into ~25 KB pieces in `docs/chunks/` (index: `docs/chunks/INDEX.md`, rebuilt on every push by the "Chunks for free Claude" workflow). Never fetch a file over 30 KB whole: open the index, then only the piece you need. Edit the real file, never `docs/chunks/`.
+
+## Handing Robert a fix (change files)
+Never ask Robert to hand-edit a file on his iPhone. Give the fix as ONE change file (format and rules:
+https://raw.githubusercontent.com/imetrobert/aiwithrobert-root/main/docs/CHANGE-FILES.md) and tell him to create it in this
+repo as `changes/SHORT-NAME.txt`. The "Apply change file" workflow applies it all-or-nothing, runs this repo's checks
+(`node scripts/check_jobs.mjs`), commits and restarts the build. Copy FIND text from the current file (or its docs/chunks piece), never from memory.

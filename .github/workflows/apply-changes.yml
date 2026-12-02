@@ -1,0 +1,21 @@
+name: Apply change file
+# Change-file robot: applies a fix pasted as a new file in changes/ (guide: docs/CHANGE-FILES.md in
+# imetrobert/aiwithrobert-root). Runs this repo's quick checks, commits, then restarts the build steps below.
+on:
+  push:
+    branches: [main]
+    paths: ['changes/*.txt']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: apply-changes
+  cancel-in-progress: false
+jobs:
+  apply:
+    uses: imetrobert/aiwithrobert-root/.github/workflows/apply-changes-reusable.yml@main
+    with:
+      setup: ""
+      check: "node scripts/check_jobs.mjs"
+      dispatch: "deploy.yml checks.yml chunks.yml"

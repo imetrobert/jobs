@@ -23,3 +23,6 @@ jobs.imetrobert.com (repo imetrobert/jobs): private job matcher behind the share
 - "Why this score" on each card: overall fit band, screening keywords covered, location, overqualification risk, pay vs floor (src/lib/scoreBreakdown.js; label helpers moved there from JobCard.jsx).
 - Salary filter on Matches (src/lib/salary.js), remembered on the device.
 - Robert does not want email notifications from this app.
+
+## 2026-12-02: change-file robot
+- Fixes from free Claude now arrive as change files pasted into changes/ (guide: docs/CHANGE-FILES.md in aiwithrobert-root). .github/workflows/apply-changes.yml calls the shared robot, which runs this repo's checks and restarts its build/deploy workflows. Robert never hand-edits code on the iPhone.
