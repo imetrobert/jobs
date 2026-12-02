@@ -480,3 +480,10 @@ textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fon
 
 /* "New" label on matches scored since the last visit (Jobs.jsx, 2026-12-02) */
 .pill.new-pill { background: #dcfce7; color: #166534; font-weight: 700; margin-right: 4px; }
+
+/* "Why this score" on each job card (JobCard.jsx, 2026-12-02) */
+.score-breakdown ul { list-style: none; margin: 4px 0 0; padding: 0; font-size: 14px; }
+.score-breakdown li { padding: 3px 0; }
+.score-breakdown li.good span { color: #166534; font-weight: 700; }
+.score-breakdown li.bad span { color: #b91c1c; font-weight: 700; }
+.score-breakdown li.mid span { color: #92400e; font-weight: 700; }

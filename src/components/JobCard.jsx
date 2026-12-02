@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { STATUSES, statusLabel, DISMISS_REASONS } from '../lib/statuses'
 import { dismissPosting } from '../lib/dismiss'
 import { parseFollowUp, formatFollowUp } from '../lib/followUp'
+import { compLevel, riskLevel, locationLabel, scoreBreakdown } from '../lib/scoreBreakdown'
 
 function money(job) {
   if (!job.salary_min && !job.salary_max) return null
@@ -12,12 +13,6 @@ function money(job) {
   return job.salary_predicted ? `~${range} (est.)` : range
 }
 
-// The scorer writes "above: <reasoning>" — pull the verdict off the front for
-// colour-coding, tolerating a shape change.
-function compLevel(text) {
-  const m = String(text || '').match(/^\s*(above|at|below|unclear)\b/i)
-  return m ? m[1].toLowerCase() : 'unclear'
-}
 
 // Strips Markdown to plain text for pasting into an application portal's
 // textarea or saving as .txt. Portals frequently render raw Markdown literally,
@@ -45,25 +40,7 @@ function download(filename, text) {
   URL.revokeObjectURL(url)
 }
 
-// The scorer writes "moderate: <reasoning>" — pull the level off the front so
-// it can be colour-coded, and fall back to neutral if the shape varies.
-function riskLevel(text) {
-  const m = String(text || '').match(/^\s*(none|low|moderate|high)\b/i)
-  return m ? m[1].toLowerCase() : 'unknown'
-}
 
-// Short label for the location_fit badge — kept in sync with the tiers
-// scoring.js's LOCATION FIT prompt section asks the model to classify into.
-function locationLabel(fit) {
-  switch (fit) {
-    case 'remote_montreal': return 'Remote · Montreal OK'
-    case 'onsite_close': return 'Close to Côte St-Luc'
-    case 'onsite_far': return 'Montreal · farther out'
-    case 'remote_unclear': return 'Remote · Canada unclear'
-    case 'not_montreal': return 'Not Montreal · no remote'
-    default: return null
-  }
-}
 
 // How long ago the scan last confirmed the posting page still loads. Recency
 // is the whole point of the claim, so it is always stated alongside it.
@@ -301,6 +278,19 @@ export default function JobCard({ job, onChanged, isNew }) {
 
       {open && (
         <div className="job-body">
+          {scoreBreakdown(job).length > 0 && (
+            <section className="score-breakdown">
+              <h4>Why this score</h4>
+              <ul>
+                {scoreBreakdown(job).map(r => (
+                  <li key={r.label} className={r.ok === true ? 'good' : r.ok === false ? 'bad' : 'mid'}>
+                    <span aria-hidden="true">{r.ok === true ? '✓' : r.ok === false ? '✕' : '•'}</span>{' '}
+                    <strong>{r.label}:</strong> {r.value}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {job.why_fit && (
             <section>
               <h4>Why this fits you</h4>

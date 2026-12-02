@@ -5,6 +5,7 @@ import JobCard from './JobCard'
 import KeywordGaps from './KeywordGaps'
 import { triggerScan, getToken, setToken } from '../lib/refresh'
 import { CLOSED_STATUSES } from '../lib/statuses'
+import { SALARY_FLOORS, passesSalary } from '../lib/salary'
 
 const TIERS = [
   { key: 'all', label: 'All' },
@@ -17,6 +18,9 @@ const TIERS = [
 const NEGOTIABLE_KEY = 'jobs.showNegotiable'
 // When the Matches page was last opened, so roles scored since then get a "New" label.
 const LAST_VISIT_KEY = 'jobs.lastVisit'
+// Salary filter choice, remembered on this device.
+const PAY_KEY = 'jobs.payFloor'
+const PAY_UNKNOWN_KEY = 'jobs.payIncludeUnknown'
 
 function relTime(iso) {
   if (!iso) return null
@@ -57,6 +61,10 @@ export default function Jobs({ session }) {
   // state across visits, same pattern as the saved GitHub token.
   const [showNegotiable, setShowNegotiable] = useState(() => localStorage.getItem(NEGOTIABLE_KEY) === '1')
   const [search, setSearch] = useState('')
+  const [payFloor, setPayFloor] = useState(() => Number(localStorage.getItem(PAY_KEY)) || 0)
+  const [payUnknown, setPayUnknown] = useState(() => localStorage.getItem(PAY_UNKNOWN_KEY) !== '0')
+  const choosePay = v => { setPayFloor(v); try { localStorage.setItem(PAY_KEY, String(v)) } catch { /* storage unavailable */ } }
+  const chooseUnknown = v => { setPayUnknown(v); try { localStorage.setItem(PAY_UNKNOWN_KEY, v ? '1' : '0') } catch { /* storage unavailable */ } }
   // Read once per visit; the new time is stored right away, so "New" means new since the previous visit.
   const [prevVisit] = useState(() => {
     const prev = localStorage.getItem(LAST_VISIT_KEY)
@@ -170,6 +178,7 @@ export default function Jobs({ session }) {
   const q = search.trim().toLowerCase()
   const shown = (tier === 'all' ? jobs : jobs.filter(j => j.tier === tier))
     .filter(j => !q || `${j.title} ${j.company || ''} ${j.location || ''}`.toLowerCase().includes(q))
+    .filter(j => passesSalary(j, payFloor, payUnknown))
   const newCount = jobs.filter(isNewJob).length
   const counts = jobs.reduce((acc, j) => ({ ...acc, [j.tier]: (acc[j.tier] || 0) + 1 }), {})
 
@@ -285,6 +294,20 @@ export default function Jobs({ session }) {
         aria-label="Search matches" value={search} onChange={e => setSearch(e.target.value)}
         style={{ width: '100%', margin: '8px 0', padding: '8px 10px', fontSize: 15 }}
       />
+      <div className="pay-filter" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', margin: '0 0 8px', fontSize: 14 }}>
+        <label>
+          Pay at least{' '}
+          <select value={payFloor} onChange={e => choosePay(Number(e.target.value))} aria-label="Minimum yearly pay">
+            {SALARY_FLOORS.map(f => <option key={f} value={f}>{f ? `$${f / 1000}k a year` : 'any'}</option>)}
+          </select>
+        </label>
+        {payFloor > 0 && (
+          <label className="check">
+            <input type="checkbox" checked={payUnknown} onChange={e => chooseUnknown(e.target.checked)} />
+            Also show roles that don't list pay
+          </label>
+        )}
+      </div>
       {!loading && newCount > 0 && <div className="muted">{newCount} new since your last visit, marked New.</div>}
 
       {error && <div className="err">{error}</div>}
@@ -296,7 +319,7 @@ export default function Jobs({ session }) {
           <p className="muted">
             {jobs.length === 0
               ? 'Run a scan once your profile is filled in. Roles scoring under 35 are hidden.'
-              : q ? `Nothing matches "${search.trim()}".` : 'No roles in this tier. Try another tab.'}
+              : q ? `Nothing matches "${search.trim()}".` : payFloor ? 'No roles at that pay in this tier. Lower the pay filter or try another tab.' : 'No roles in this tier. Try another tab.'}
           </p>
         </div>
       )}
