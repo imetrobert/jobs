@@ -139,7 +139,8 @@ function slug(s) {
   return String(s || 'role').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50)
 }
 
-export default function JobCard({ job, onChanged }) {
+export default function JobCard({ job, onChanged, isNew }) {
+  const [notice, setNotice] = useState('')
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [docs, setDocs] = useState(null)
@@ -162,11 +163,25 @@ export default function JobCard({ job, onChanged }) {
   // actually pressed is the one that shows progress.
   const [dismissing, setDismissing] = useState('')
 
+  // Errors are shown (they used to be ignored, so a failed save looked like nothing happened).
+  // Marking a role Applied also sets a follow-up a week out, unless one is already set, so it
+  // shows up in Pipeline's "follow up now" list instead of being forgotten.
   async function setStatus(status) {
-    await supabase.from('job_applications').upsert(
-      { posting_id: job.id, status, updated_at: new Date().toISOString() },
-      { onConflict: 'posting_id' }
-    )
+    setErr('')
+    const row = { posting_id: job.id, status, updated_at: new Date().toISOString() }
+    let autoDate = null
+    if (status === 'applied') {
+      const { data } = await supabase.from('job_applications').select('notes').eq('posting_id', job.id).maybeSingle()
+      const current = parseFollowUp(data?.notes)
+      if (!current.date) {
+        const d = new Date(); d.setDate(d.getDate() + 7)
+        autoDate = d.toLocaleDateString('en-CA')
+        row.notes = formatFollowUp(autoDate, current.note)
+      }
+    }
+    const { error } = await supabase.from('job_applications').upsert(row, { onConflict: 'posting_id' })
+    if (error) { setErr(`Could not save the status: ${error.message}`); return }
+    if (autoDate) { setNotice(`Follow-up reminder set for ${autoDate} (change it under Follow-up).`); loadFollowUp() }
     onChanged?.()
   }
 
@@ -258,6 +273,7 @@ export default function JobCard({ job, onChanged }) {
         <span className={`score tier-${job.tier}`}>{job.score}</span>
         <span className="job-headline">
           <span className="job-title">
+            {isNew && <span className="pill new-pill" title="Scored since your last visit">New</span>}{' '}
             <strong>{job.title}</strong>
             <span className="job-meta">
               {job.company || 'Unknown company'}
@@ -495,6 +511,8 @@ export default function JobCard({ job, onChanged }) {
               ))}
             </span>
           </div>
+
+          {notice && <div className="muted" role="status">{notice}</div>}
 
           {err && <div className="err">{err}</div>}
 

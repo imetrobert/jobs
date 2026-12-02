@@ -11,3 +11,9 @@ jobs.imetrobert.com (repo imetrobert/jobs): private job matcher behind the share
 - Company boards are added on the Sources page, no code: SmartRecruiters, Ashby, Workable, Greenhouse and Workday boards work. Workday boards need the right site token (RUNBOOK section "A company board shows a red error"). Some employers have no readable feed (use email alerts). JSearch stays off.
 - Workday postedOn is relative text, handled by workdayPostedAt(); a red error on Sources can be the stored error of an older scan, so run a new scan before debugging.
 - Scan scripts fail early with a clear message if Supabase rejects the key. Tables keep the job_ prefix with explicit grants and has_app_access('job').
+
+## 2026-12-02: audit fixes and quick wins
+- Scan: list filters (.in) are sent in batches of 100 (inBatches). The confirmed-dead-link and deadline-expired lists grow every scan; past about 200 ids the request address is too long and the update failed with only a warning, so closed roles would have come back.
+- Card: a failed status save is now shown (was silent).
+- Quick wins: search box on Matches; "New" label and count for roles scored since the last visit; marking Applied sets a follow-up a week out unless one exists.
+- No database change.

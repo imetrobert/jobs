@@ -177,6 +177,21 @@ function indexCompleteBoard(index, src, rows) {
 // object cannot be re-ranged once executed.
 const PAGE_SIZE = 1000
 
+// A list filter (.in) travels in the request address. Past a couple of hundred ids the address is too long
+// and the database refuses it, so long lists are sent in batches. The lists of confirmed-dead links and
+// deadline-expired postings grow with every scan, so without this those updates would start failing
+// (only a warning) and closed roles would quietly come back. Returns the first error, if any.
+const IN_BATCH = 100
+async function inBatches(ids, run) {
+  let firstError = null, data = []
+  for (let i = 0; i < ids.length; i += IN_BATCH) {
+    const r = await run(ids.slice(i, i + IN_BATCH))
+    if (r?.error && !firstError) firstError = r.error
+    if (Array.isArray(r?.data)) data = data.concat(r.data)
+  }
+  return { data, error: firstError }
+}
+
 async function selectAll(build) {
   const out = []
   for (let from = 0; ; from += PAGE_SIZE) {
@@ -294,8 +309,8 @@ async function convergeLegacyFingerprints(db, writtenThisRun) {
   })
   if (!stale.length) return
 
-  const { data: tracked, error: appErr } = await selectAll(() =>
-    db.from('job_applications').select('posting_id').in('posting_id', stale.map(p => p.id))
+  const { data: tracked, error: appErr } = await inBatches(stale.map(p => p.id), ids =>
+    db.from('job_applications').select('posting_id').in('posting_id', ids)
   )
   if (appErr) {
     console.warn(`Fingerprint convergence skipped — could not check applications: ${appErr.message}`)
@@ -305,10 +320,9 @@ async function convergeLegacyFingerprints(db, writtenThisRun) {
   const removable = stale.filter(p => !keep.has(p.id))
 
   if (removable.length) {
-    const { error: delErr } = await db
-      .from('job_postings')
-      .delete()
-      .in('id', removable.map(p => p.id))
+    const { error: delErr } = await inBatches(removable.map(p => p.id), ids =>
+      db.from('job_postings').delete().in('id', ids)
+    )
     if (delErr) {
       console.warn(`Could not retire superseded postings: ${delErr.message}`)
       return
@@ -707,10 +721,9 @@ async function main() {
         console.warn(`Could not re-key dismissed rows: ${rekeyErr.message}`)
       } else {
         // Only drop the superseded rows once the new ones are safely stored.
-        const { error: dropErr } = await db
-          .from('job_dismissed')
-          .delete()
-          .in('fingerprint', rekeyed.map(r => r.old))
+        const { error: dropErr } = await inBatches(rekeyed.map(r => r.old), keys =>
+          db.from('job_dismissed').delete().in('fingerprint', keys)
+        )
         if (dropErr) console.warn(`Could not drop superseded dismissals: ${dropErr.message}`)
         console.log(`Re-keyed ${rekeyed.length} dismissal(s) onto the current fingerprint scheme`)
       }
@@ -785,18 +798,15 @@ async function main() {
       const sameUrl = deadRows.filter(r => r.url && r.url === r.link_checked_url).map(r => r.id)
       const newUrl = deadRows.filter(r => !r.url || r.url !== r.link_checked_url).map(r => r.id)
       if (sameUrl.length) {
-        const { error } = await db
-          .from('job_postings')
-          .update({ stale: true })
-          .in('id', sameUrl)
-          .eq('stale', false)
+        const { error } = await inBatches(sameUrl, ids =>
+          db.from('job_postings').update({ stale: true }).in('id', ids).eq('stale', false)
+        )
         if (error) console.warn(`Could not keep dead links hidden: ${error.message}`)
       }
       if (newUrl.length) {
-        const { error } = await db
-          .from('job_postings')
-          .update({ link_status: null, link_note: null })
-          .in('id', newUrl)
+        const { error } = await inBatches(newUrl, ids =>
+          db.from('job_postings').update({ link_status: null, link_note: null }).in('id', ids)
+        )
         if (error) console.warn(`Could not reset link status on relinked postings: ${error.message}`)
       }
       console.log(`Confirmed-dead links kept hidden: ${sameUrl.length}` +
@@ -955,11 +965,9 @@ async function main() {
     if (expiredErr) {
       console.warn(`Could not check deadline-expired postings: ${expiredErr.message}`)
     } else if (expired.length) {
-      const { error } = await db
-        .from('job_postings')
-        .update({ stale: true })
-        .in('id', expired.map(e => e.posting_id))
-        .eq('stale', false)
+      const { error } = await inBatches(expired.map(e => e.posting_id), ids =>
+        db.from('job_postings').update({ stale: true }).in('id', ids).eq('stale', false)
+      )
       if (error) console.warn(`Could not mark deadline-expired postings: ${error.message}`)
       else console.log(`Marked ${expired.length} postings stale — their own stated deadline has passed.`)
     }
