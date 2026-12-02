@@ -124,7 +124,7 @@ jobs:
             git config user.email "job-scan@users.noreply.github.com"
             git add docs/weekly-digest.md
             git diff --cached --quiet || git commit -m "Weekly digest"
-            git push
+            for i in 1 2 3 4 5; do git push && break; if [ "$i" = 5 ]; then exit 1; fi; sleep $((i*5)); git pull --rebase origin main || exit 1; done   # retry: other bot jobs may push at the same moment
           fi
 
       - name: Summary

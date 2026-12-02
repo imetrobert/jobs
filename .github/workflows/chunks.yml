@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Let other build jobs finish first (they push to the same branch)
+        run: sleep 60
       - name: Build the pieces
         run: python3 scripts/chunks.py
       - name: Commit if changed
