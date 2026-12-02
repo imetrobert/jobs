@@ -57,3 +57,11 @@ SQL editor. Never apply a destructive change without exporting first.
 ## 10. Check it works after any change
 Actions: latest Job scan and Deploy runs are green; open jobs.imetrobert.com, Jobs tab loads;
 `docs/weekly-digest.md` has a recent date after a scan.
+
+## Matches page quick wins (added 2026-12-02)
+- Search box (title, company, place) and the "New" label for roles scored since the last visit
+  (`LAST_VISIT_KEY` in `src/components/Jobs.jsx`, stored on the device).
+- Setting a role to Applied sets a follow-up a week later unless one exists (`setStatus` in
+  `src/components/JobCard.jsx`; change 7 there). Status save errors are shown on the card.
+- The scan sends long id lists in batches of 100 (`inBatches` in `scripts/run-job-scan.js`); use it for
+  any new `.in(...)` on a list that can grow.

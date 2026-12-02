@@ -15,6 +15,8 @@ const TIERS = [
 ]
 
 const NEGOTIABLE_KEY = 'jobs.showNegotiable'
+// When the Matches page was last opened, so roles scored since then get a "New" label.
+const LAST_VISIT_KEY = 'jobs.lastVisit'
 
 function relTime(iso) {
   if (!iso) return null
@@ -54,6 +56,14 @@ export default function Jobs({ session }) {
   // preserved, not zeroed, for exactly this reason) and remembers its
   // state across visits, same pattern as the saved GitHub token.
   const [showNegotiable, setShowNegotiable] = useState(() => localStorage.getItem(NEGOTIABLE_KEY) === '1')
+  const [search, setSearch] = useState('')
+  // Read once per visit; the new time is stored right away, so "New" means new since the previous visit.
+  const [prevVisit] = useState(() => {
+    const prev = localStorage.getItem(LAST_VISIT_KEY)
+    try { localStorage.setItem(LAST_VISIT_KEY, new Date().toISOString()) } catch { /* storage unavailable */ }
+    return prev
+  })
+  const isNewJob = j => !!(prevVisit && j.scored_at && j.scored_at > prevVisit)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -157,7 +167,10 @@ export default function Jobs({ session }) {
     setRefreshing(false)
   }
 
-  const shown = tier === 'all' ? jobs : jobs.filter(j => j.tier === tier)
+  const q = search.trim().toLowerCase()
+  const shown = (tier === 'all' ? jobs : jobs.filter(j => j.tier === tier))
+    .filter(j => !q || `${j.title} ${j.company || ''} ${j.location || ''}`.toLowerCase().includes(q))
+  const newCount = jobs.filter(isNewJob).length
   const counts = jobs.reduce((acc, j) => ({ ...acc, [j.tier]: (acc[j.tier] || 0) + 1 }), {})
 
   return (
@@ -267,6 +280,13 @@ export default function Jobs({ session }) {
         Show roles not confirmed workable from Montreal (unclear-remote or on-site elsewhere)
       </label>
 
+      <input
+        type="search" className="job-search" placeholder="Search title, company or place"
+        aria-label="Search matches" value={search} onChange={e => setSearch(e.target.value)}
+        style={{ width: '100%', margin: '8px 0', padding: '8px 10px', fontSize: 15 }}
+      />
+      {!loading && newCount > 0 && <div className="muted">{newCount} new since your last visit, marked New.</div>}
+
       {error && <div className="err">{error}</div>}
       {loading && <div className="muted">Loading…</div>}
 
@@ -276,14 +296,14 @@ export default function Jobs({ session }) {
           <p className="muted">
             {jobs.length === 0
               ? 'Run a scan once your profile is filled in. Roles scoring under 35 are hidden.'
-              : 'No roles in this tier. Try another tab.'}
+              : q ? `Nothing matches "${search.trim()}".` : 'No roles in this tier. Try another tab.'}
           </p>
         </div>
       )}
 
       <div className="job-list">
         {shown.map(job => (
-          <JobCard key={job.id} job={job} onChanged={load} />
+          <JobCard key={job.id} job={job} onChanged={load} isNew={isNewJob(job)} />
         ))}
       </div>
     </Layout>
