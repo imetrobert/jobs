@@ -1,4 +1,4 @@
-[scripts/run-job-scan.js lines 562-1002; generated piece, edit scripts/run-job-scan.js itself]
+[scripts/run-job-scan.js lines 564-1011; generated piece, edit scripts/run-job-scan.js itself]
 
 // ---------- main ----------
 
@@ -118,6 +118,13 @@ async function main() {
     }
     let unique = [...byPrint.values()]
     console.log(`Deduped: ${raw.length} → ${unique.length}`)
+
+    // ---- keep only jobs NOT on LinkedIn / Indeed ----
+    if (process.env.SKIP_BIG_BOARDS !== 'off') {
+      const before = unique.length
+      unique = unique.filter(j => !isBigBoardUrl(j.url))
+      if (before !== unique.length) console.log(`Skipped ${before - unique.length} postings whose link is on LinkedIn, Indeed or similar big boards`)
+    }
 
     // ---- drop anything thrown away in the app ----
     // Deleting a posting in the browser is not enough on its own: the feeds

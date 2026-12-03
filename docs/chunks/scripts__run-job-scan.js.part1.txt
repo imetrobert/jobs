@@ -1,4 +1,4 @@
-[scripts/run-job-scan.js lines 1-561; generated piece, edit scripts/run-job-scan.js itself]
+[scripts/run-job-scan.js lines 1-563; generated piece, edit scripts/run-job-scan.js itself]
 // Weekly (or on-demand) job scan.
 //
 // Fetch → normalize → dedupe → prefilter → score → persist.
@@ -28,6 +28,7 @@
 import crypto from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { ADAPTERS } from './sources.js'
+import { isBigBoardUrl } from './bigboards.js'
 import { prefilterReason, scoreJobBatch, BATCH_SIZE } from './scoring.js'
 import { activeProvider, QuotaExhaustedError, GEMINI_RPM } from './llm.js'
 import { verifyLinks } from './verify-links.js'
@@ -102,6 +103,7 @@ const URL_RANK = {
   smartrecruiters: 5,
   workable: 5,
   workday: 5,
+  watch: 4,
   // Curated, small, and prunes closed roles reasonably promptly.
   remotive: 3,
   // Big aggregators: links usually resolve, but to their own listing page,

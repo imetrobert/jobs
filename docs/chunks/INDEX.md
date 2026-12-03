@@ -5,11 +5,11 @@ then open ONLY that piece's link. Each piece is about 25 KB. To change code, quo
 text from the piece and give the new text; Robert edits the real file in GitHub, never docs/chunks/.
 Rebuilt automatically on every push (workflow "Chunks for free Claude").
 
-## scripts/run-job-scan.js (42 KB, 1002 lines)
+## scripts/run-job-scan.js (42 KB, 1011 lines)
 
-- part 1: lines 1-561 https://raw.githubusercontent.com/imetrobert/jobs/main/docs/chunks/scripts__run-job-scan.js.part1.txt
+- part 1: lines 1-563 https://raw.githubusercontent.com/imetrobert/jobs/main/docs/chunks/scripts__run-job-scan.js.part1.txt
   urlRank, indexCompleteBoard, inBatches, selectAll, normalize, companyKey, fingerprint, toISO, buildQueries, titles, buildLocations, convergeLegacyFingerprints, closeMissingFromBoards, verifyPostingLinks
-- part 2: lines 562-1002 https://raw.githubusercontent.com/imetrobert/jobs/main/docs/chunks/scripts__run-job-scan.js.part2.txt
+- part 2: lines 564-1011 https://raw.githubusercontent.com/imetrobert/jobs/main/docs/chunks/scripts__run-job-scan.js.part2.txt
   main, titleOf
 
 ## scripts/scoring.js (32 KB, 509 lines)
