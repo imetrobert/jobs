@@ -2,6 +2,7 @@ import { HashRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { useState, useEffect } from 'react'
 import { supabase, isConfigured } from './lib/supabase'
 import Login from './components/Login'
+import AccessGate from './components/AccessGate'
 import Jobs from './components/Jobs'
 import Profile from './components/Profile'
 import Applications from './components/Applications'
@@ -49,7 +50,7 @@ export default function App() {
     )
   }
 
-  const guard = el => (session ? el : <Navigate to="/login" replace />)
+  const guard = el => (session ? <AccessGate session={session} app="job" title="Job Match">{el}</AccessGate> : <Navigate to="/login" replace />)
 
   return (
     <Router>
