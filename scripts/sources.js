@@ -582,6 +582,81 @@ export async function fetchWorkday({ token, label, queries }) {
   return [...seen.values()]
 }
 
+
+// ---- Careers-page watcher ----------------------------------------------------
+// For employers that have no job feed (Telus, Rogers, banks, UN agencies...). It reads a public careers
+// page, picks out the links that look like job postings, and reads each posting page for its text.
+// Pages that build their list in the browser (nothing readable in the HTML) report a clear error instead.
+const JOB_HREF = /(job|career|position|posting|opening|opportunit|requisition|\/req\d|emploi|carriere|offre|vacan|\/\d{4,})/i
+const NAV_TEXT = /^(apply|apply now|careers?|jobs?|search( jobs)?|view (all )?(jobs|openings|positions)|learn more|read more|see (all|more)|home|about|contact|log ?in|sign ?in|join (us|our)|back|next|previous|share|save|filter|menu|skip to|privacy|terms|cookie|fran[cç]ais|english|job alerts?|create (an )?alert)/i
+const WATCH_MAX_LINKS = 60
+const WATCH_MAX_DETAILS = 15
+
+export function extractWatchLinks(html, baseUrl) {
+  const out = []
+  const seen = new Set()
+  const re = /<a\b[^>]*?href\s*=\s*["']([^"'#]+)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi
+  let m
+  while ((m = re.exec(String(html || ''))) !== null) {
+    const text = stripHtml(m[2]).replace(/\s+/g, ' ').trim()
+    if (text.length < 10 || text.length > 120 || NAV_TEXT.test(text)) continue
+    let href
+    try { href = new URL(m[1].trim(), baseUrl) } catch { continue }
+    if (!/^https?:$/.test(href.protocol)) continue
+    if (!JOB_HREF.test(href.pathname + href.search)) continue
+    // The careers page itself is not a posting.
+    if (href.href.replace(/\/$/, '') === String(baseUrl).replace(/\/$/, '')) continue
+    if (seen.has(href.href)) continue
+    seen.add(href.href)
+    out.push({ title: text, url: href.href })
+    if (out.length >= WATCH_MAX_LINKS) break
+  }
+  return out
+}
+
+async function getHTML(url) {
+  const res = await fetch(url, {
+    headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml' },
+    signal: AbortSignal.timeout(20000),
+  })
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url.split('?')[0]}`)
+  return res.text()
+}
+
+export async function fetchWatch({ token, label }) {
+  const pageUrl = String(token || '').trim()
+  if (!/^https?:\/\//i.test(pageUrl)) throw new Error('Careers page address must start with https://')
+  const links = extractWatchLinks(await getHTML(pageUrl), pageUrl)
+  if (!links.length) {
+    throw new Error(
+      'No job links found on this page. It probably builds its list in the browser, so there is nothing to read. ' +
+      "Look for the company's job-board address (Workday, Greenhouse, Lever...) and add that instead."
+    )
+  }
+  const rows = []
+  for (const [i, l] of links.entries()) {
+    let description = ''
+    if (i < WATCH_MAX_DETAILS) {
+      try { description = stripHtml(await getHTML(l.url)).replace(/\s+/g, ' ').slice(0, 6000) } catch { /* title only */ }
+    }
+    rows.push({
+      source: `watch:${pageUrl}`,
+      source_id: l.url,
+      title: l.title,
+      company: label || new URL(pageUrl).hostname,
+      location: null,
+      remote: looksRemote(l.title),
+      url: l.url,
+      description,
+      salary_min: null,
+      salary_max: null,
+      salary_currency: null,
+      posted_at: null,
+    })
+  }
+  return rows
+}
+
 export const ADAPTERS = {
   adzuna: fetchAdzuna,
   jooble: fetchJooble,
@@ -593,6 +668,7 @@ export const ADAPTERS = {
   workable: fetchWorkable,
   ashby: fetchAshby,
   workday: fetchWorkday,
+  watch: fetchWatch,
 }
 
 export { stripHtml, looksRemote }

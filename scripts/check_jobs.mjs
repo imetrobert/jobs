@@ -2,7 +2,8 @@
 // Prints OK or the exact failing case. Runs in the Checks workflow and before the change-file robot keeps an edit.
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
-import { workdayPostedAt, stripHtml, looksRemote } from './sources.js'
+import { workdayPostedAt, stripHtml, looksRemote, extractWatchLinks } from './sources.js'
+import { isBigBoardUrl } from './bigboards.js'
 import { classifyResponse } from './verify-links.js'
 import { titleSeniority, prefilterReason } from './scoring.js'
 import { parseBoardUrl } from '../src/lib/boardUrl.js'
@@ -60,6 +61,20 @@ eq('below floor', passesSalary({ salary_max: 120000 }, 130000, true), false)
 eq('unknown pay kept when asked', passesSalary({}, 130000, true), true)
 eq('unknown pay dropped', passesSalary({}, 130000, false), false)
 eq('any pay', passesSalary({}, 0, false), true)
+
+
+// Big boards are skipped; company pages are kept.
+eq('big board linkedin', isBigBoardUrl('https://www.linkedin.com/jobs/view/123'), true)
+eq('big board indeed ca', isBigBoardUrl('https://ca.indeed.com/viewjob?jk=1'), true)
+eq('big board glassdoor', isBigBoardUrl('https://www.glassdoor.ca/job-listing/x'), true)
+eq('company page kept', isBigBoardUrl('https://careers.telus.com/job/123'), false)
+eq('lookalike kept', isBigBoardUrl('https://indeedlike.example.com/job/1'), false)
+eq('bad url kept', isBigBoardUrl('not a url'), false)
+// Careers-page watcher picks job links and ignores menus.
+const page = '<a href="/about">About us today</a><a href="/careers/jobs/1234-director-ai">Director, AI Strategy</a><a href="/careers/jobs/1234-director-ai#x">Director, AI Strategy</a><a href="/careers">Careers</a><a href="https://other.com/job/99">Head of Digital Transformation</a><a href="/jobs?page=2">Search jobs</a>'
+eq('watch links', extractWatchLinks(page, 'https://acme.com/careers').map(l => l.title), ['Director, AI Strategy', 'Head of Digital Transformation'])
+eq('watch link url', extractWatchLinks(page, 'https://acme.com/careers')[0].url, 'https://acme.com/careers/jobs/1234-director-ai')
+eq('watch empty page', extractWatchLinks('<div id="root"></div>', 'https://acme.com/careers'), [])
 
 if (bad.length) { console.log('PROBLEMS:\n - ' + bad.join('\n - ')); process.exit(1) }
 console.log('OK: scan helpers, follow-ups, score breakdown and salary filter behave as expected')

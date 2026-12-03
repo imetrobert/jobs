@@ -26,3 +26,6 @@ jobs.imetrobert.com (repo imetrobert/jobs): private job matcher behind the share
 
 ## 2026-12-02: change-file robot
 - Fixes from free Claude now arrive as change files pasted into changes/ (guide: docs/CHANGE-FILES.md in aiwithrobert-root). .github/workflows/apply-changes.yml calls the shared robot, which runs this repo's checks and restarts its build/deploy workflows. Robert never hand-edits code on the iPhone.
+
+## 2026-12-03: focus on jobs not on LinkedIn or Indeed
+He already searches LinkedIn and Indeed himself, so the app now drops postings whose link is on those (and similar) big boards, can watch the careers page of an employer that has no job feed, and has a star for employers he would leave for (their matches rank higher and are labelled). Direct company boards are usually also on LinkedIn and Indeed, so they win on timing rather than exclusivity; the watcher and public-sector or niche boards are where genuinely different jobs come from. Not built yet: learning from dismissed roles, adjacent-title search, public tenders.

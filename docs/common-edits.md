@@ -74,3 +74,9 @@ Actions: latest Job scan and Deploy runs are green; open jobs.imetrobert.com, Jo
   1,000 are multiplied by 2,080). The choice is remembered on the device.
 - No email notifications from this app, by Robert's choice.
 - After any change: `node scripts/check_jobs.mjs`.
+
+## Jobs not on LinkedIn or Indeed, careers-page watcher, priority employers
+- The app is meant for jobs he does NOT already see on LinkedIn or Indeed. `scripts/bigboards.js` (`BIG_BOARD_NAMES`) drops any posting whose apply link is on linkedin, indeed, glassdoor, ziprecruiter, monster, workopolis or simplyhired, right after the dedupe step in `scripts/run-job-scan.js`. Add a site by adding its name to that list; turn it off for a run with the env value `SKIP_BIG_BOARDS=off`. Adzuna and Jooble mostly repeat those big boards: disable them on the Sources page if the list feels familiar.
+- Employer with no job feed: on Sources choose "Careers page (no feed)" and paste the careers page address (kind `watch`, adapter `fetchWatch` in `scripts/sources.js`). Each scan reads the job-looking links on the page (`extractWatchLinks`, tuned by `JOB_HREF` and `NAV_TEXT`) and the first 15 posting pages. A page that builds its list in the browser shows a red error on Sources: add the employer's real board (Workday, Greenhouse...) instead.
+- Priority employer: tap the star on Sources (`job_sources.priority`). On Matches its roles rank as if they scored 8 points higher (`PRIORITY_BONUS` in `Jobs.jsx`) and carry a "Priority" label; the score itself never changes.
+- Needs the migration `supabase/migrations/20261203160000_job_sources_watch_priority.sql` (new kind and the priority column). Test: `node scripts/check_jobs.mjs`.

@@ -487,3 +487,4 @@ textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fon
 .score-breakdown li.good span { color: #166534; font-weight: 700; }
 .score-breakdown li.bad span { color: #b91c1c; font-weight: 700; }
 .score-breakdown li.mid span { color: #92400e; font-weight: 700; }
+.pill.prio-pill { background: #fef3c7; color: #92400e; font-weight: 700; margin-right: 4px; }

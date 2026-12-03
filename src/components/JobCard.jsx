@@ -251,6 +251,7 @@ export default function JobCard({ job, onChanged, isNew }) {
         <span className="job-headline">
           <span className="job-title">
             {isNew && <span className="pill new-pill" title="Scored since your last visit">New</span>}{' '}
+            {job.priority_employer && <span className="pill prio-pill" title="An employer you starred on Sources">Priority</span>}{' '}
             <strong>{job.title}</strong>
             <span className="job-meta">
               {job.company || 'Unknown company'}

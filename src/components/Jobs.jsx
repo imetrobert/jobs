@@ -16,6 +16,9 @@ const TIERS = [
 ]
 
 const NEGOTIABLE_KEY = 'jobs.showNegotiable'
+// Points a starred (priority) employer's match is ranked above its real score.
+const PRIORITY_BONUS = 8
+
 // When the Matches page was last opened, so roles scored since then get a "New" label.
 const LAST_VISIT_KEY = 'jobs.lastVisit'
 // Salary filter choice, remembered on this device.
@@ -112,10 +115,11 @@ export default function Jobs({ session }) {
     // reveals both together; there's no case for treating "ambiguous" as
     // more trustworthy than "confirmed not workable, but a great fit."
     if (!showNegotiable) jobsQuery = jobsQuery.not('location_fit', 'in', '(not_montreal,remote_unclear)')
-    const [{ data: rows, error: jobsErr }, { data: runs }, { data: dismissedRows }] = await Promise.all([
+    const [{ data: rows, error: jobsErr }, { data: runs }, { data: dismissedRows }, { data: prioritySources }] = await Promise.all([
       jobsQuery,
       supabase.from('job_runs').select('*').order('started_at', { ascending: false }).limit(1),
       supabase.from('job_dismissed').select('fingerprint'),
+      supabase.from('job_sources').select('kind, token, priority').eq('priority', true),
     ])
     if (jobsErr) setError(jobsErr.message)
     // A dismissed role should vanish the moment you dismiss it, even if the
@@ -126,7 +130,15 @@ export default function Jobs({ session }) {
     // how the row eventually stops existing.
     else {
       const dismissed = new Set((dismissedRows || []).map(r => r.fingerprint))
-      setJobs(dismissed.size ? (rows || []).filter(j => !dismissed.has(j.fingerprint)) : rows || [])
+      const kept = dismissed.size ? (rows || []).filter(j => !dismissed.has(j.fingerprint)) : rows || []
+      // Priority employers: starred on the Sources page. Shown first within the same location tier,
+      // ranked as if they scored PRIORITY_BONUS higher (the score itself is never changed).
+      const prio = new Set((prioritySources || []).map(r => `${r.kind}:${r.token}`))
+      const marked = kept.map(j => (prio.has(j.source) ? { ...j, priority_employer: true } : j))
+      marked.sort((a, b) =>
+        (a.location_priority - b.location_priority) ||
+        ((b.score + (b.priority_employer ? PRIORITY_BONUS : 0)) - (a.score + (a.priority_employer ? PRIORITY_BONUS : 0))))
+      setJobs(marked)
     }
     const run = runs?.[0] || null
     setLastRun(run)

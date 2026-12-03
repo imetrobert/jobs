@@ -17,7 +17,7 @@ with the Gemini free tier. Maintenance steps: `RUNBOOK.md`. Setup history: `SETU
 
 ## Where things are
 - UI: `src/components/*` (Jobs, JobCard, Applications, Profile, Sources, KeywordGaps)
-- Scan pipeline: `scripts/run-job-scan.js` (entry), `sources.js`, `scoring.js`, `llm.js`,
+- Scan pipeline: `scripts/run-job-scan.js` (entry), `sources.js` (incl. the careers-page watcher `fetchWatch`), `bigboards.js` (drops LinkedIn/Indeed links), `scoring.js`, `llm.js`,
   `verify-links.js`, `generate-digest.js`
 - Edge function (cover letter/CV): `supabase/functions/generate-application/index.ts`
 - DB: `supabase/schema.sql` + `supabase/migrations/`

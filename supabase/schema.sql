@@ -70,7 +70,7 @@ update job_profile
 create table if not exists job_sources (
   id uuid primary key default gen_random_uuid(),
   kind text not null check (kind in
-    ('adzuna','jooble','remotive','jsearch','greenhouse','lever','ashby','smartrecruiters','workable','workday')),
+    ('adzuna','jooble','remotive','jsearch','greenhouse','lever','ashby','smartrecruiters','workable','workday','watch')),
   label text not null,
   token text,
   enabled boolean not null default true,
@@ -79,6 +79,8 @@ create table if not exists job_sources (
   created_at timestamptz not null default now(),
   constraint job_sources_kind_token_key unique (kind, token)
 );
+-- priority = an employer he would leave for (shown first on Matches); migration 20261203160000.
+alter table job_sources add column if not exists priority boolean not null default false;
 
 -- ---------------------------------------------------------------------
 -- Postings: every job seen, deduped. `fingerprint` is a normalized
