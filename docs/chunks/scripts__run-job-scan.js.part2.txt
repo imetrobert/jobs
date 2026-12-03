@@ -1,4 +1,4 @@
-[scripts/run-job-scan.js lines 564-1011; generated piece, edit scripts/run-job-scan.js itself]
+[scripts/run-job-scan.js lines 564-1011; generated piece: copy FIND text from here; the change file names scripts/run-job-scan.js]
 
 // ---------- main ----------
 

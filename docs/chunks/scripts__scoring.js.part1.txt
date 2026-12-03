@@ -1,4 +1,4 @@
-[scripts/scoring.js lines 1-317; generated piece, edit scripts/scoring.js itself]
+[scripts/scoring.js lines 1-317; generated piece: copy FIND text from here; the change file names scripts/scoring.js]
 // Match scoring: how well does one posting fit the profile, and why.
 //
 // Scoring is BATCHED — several postings per LLM call. That is what keeps a

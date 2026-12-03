@@ -1,4 +1,4 @@
-[scripts/scoring.js lines 318-509; generated piece, edit scripts/scoring.js itself]
+[scripts/scoring.js lines 318-509; generated piece: copy FIND text from here; the change file names scripts/scoring.js]
 
 // Keyword lists arrive as free text and vary in shape between models: sometimes
 // semicolon-separated, sometimes an array, sometimes comma-separated. Normalize

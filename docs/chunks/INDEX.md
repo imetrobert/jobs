@@ -1,8 +1,8 @@
 # Pieces of the big files (generated, do not edit)
 
 Free Claude: find the function, id or heading below (or a line number from docs/code-map.md),
-then open ONLY that piece's link. Each piece is about 25 KB. To change code, quote the exact old
-text from the piece and give the new text; Robert edits the real file in GitHub, never docs/chunks/.
+then open ONLY that piece's link. Each piece is about 25 KB. To change code, copy the exact old
+text from the piece into a change file (FIND) for the REAL file named below, never docs/chunks/.
 Rebuilt automatically on every push (workflow "Chunks for free Claude").
 
 ## scripts/run-job-scan.js (42 KB, 1011 lines)
