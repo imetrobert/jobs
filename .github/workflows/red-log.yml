@@ -1,0 +1,20 @@
+name: Save red run lines
+# When any workflow below fails, the shared robot in imetrobert/aiwithrobert-root writes its error lines to
+# docs/LAST-RED-RUN.md (raw link readable by free Claude), so nobody has to copy logs on a phone.
+# Add a new workflow's name to this list when you add a workflow.
+on:
+  workflow_run:
+    workflows: ["Apply change file", "Build check", "Checks", "Chunks for free Claude", "Clean merged branches", "Deploy to GitHub Pages", "Job scan", "PR build check"]
+    types: [completed]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: red-log
+  cancel-in-progress: false
+jobs:
+  save:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_branch == 'main'
+    uses: imetrobert/aiwithrobert-root/.github/workflows/red-log-reusable.yml@main
+    with:
+      run_id: ${{ github.event.workflow_run.id }}
