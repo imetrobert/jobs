@@ -29,3 +29,6 @@ jobs.imetrobert.com (repo imetrobert/jobs): private job matcher behind the share
 
 ## 2026-12-03: focus on jobs not on LinkedIn or Indeed
 He already searches LinkedIn and Indeed himself, so the app now drops postings whose link is on those (and similar) big boards, can watch the careers page of an employer that has no job feed, and has a star for employers he would leave for (their matches rank higher and are labelled). Direct company boards are usually also on LinkedIn and Indeed, so they win on timing rather than exclusivity; the watcher and public-sector or niche boards are where genuinely different jobs come from. Not built yet: learning from dismissed roles, adjacent-title search, public tenders.
+
+## 2026-12-03: "no access" screen
+- An account signed in without a grant for this app used to see an empty app (the database already hid all data through has_app_access). The app now checks has_app_access on sign-in and shows a "no access" message with Sign out instead (React apps: src/components/AccessGate.jsx wrapping the signed-in routes; Claims: enterApp() in index.html). The public invoice link stays open. Found when the separate administrator login (platform admin only, no app grants) opened the ETF app empty.
