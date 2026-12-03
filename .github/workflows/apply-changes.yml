@@ -16,6 +16,6 @@ jobs:
   apply:
     uses: imetrobert/aiwithrobert-root/.github/workflows/apply-changes-reusable.yml@main
     with:
-      setup: ""
-      check: "node scripts/check_jobs.mjs"
+      setup: "npm ci --silent --no-audit --no-fund"
+      check: "node scripts/check_jobs.mjs && VITE_SUPABASE_URL=https://example.supabase.co VITE_SUPABASE_ANON_KEY=build-check npx vite build --outDir /tmp/robot-build --emptyOutDir --logLevel error"
       dispatch: "deploy.yml checks.yml chunks.yml"
