@@ -27,6 +27,7 @@
 import crypto from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { ADAPTERS } from './sources.js'
+import { isBigBoardUrl } from './bigboards.js'
 import { prefilterReason, scoreJobBatch, BATCH_SIZE } from './scoring.js'
 import { activeProvider, QuotaExhaustedError, GEMINI_RPM } from './llm.js'
 import { verifyLinks } from './verify-links.js'
@@ -101,6 +102,7 @@ const URL_RANK = {
   smartrecruiters: 5,
   workable: 5,
   workday: 5,
+  watch: 4,
   // Curated, small, and prunes closed roles reasonably promptly.
   remotive: 3,
   // Big aggregators: links usually resolve, but to their own listing page,
@@ -678,6 +680,13 @@ async function main() {
     }
     let unique = [...byPrint.values()]
     console.log(`Deduped: ${raw.length} → ${unique.length}`)
+
+    // ---- keep only jobs NOT on LinkedIn / Indeed ----
+    if (process.env.SKIP_BIG_BOARDS !== 'off') {
+      const before = unique.length
+      unique = unique.filter(j => !isBigBoardUrl(j.url))
+      if (before !== unique.length) console.log(`Skipped ${before - unique.length} postings whose link is on LinkedIn, Indeed or similar big boards`)
+    }
 
     // ---- drop anything thrown away in the app ----
     // Deleting a posting in the browser is not enough on its own: the feeds

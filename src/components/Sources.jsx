@@ -12,6 +12,7 @@ const ATS_KINDS = [
   { v: 'smartrecruiters', l: 'SmartRecruiters', hint: 'jobs.smartrecruiters.com/<slug>' },
   { v: 'workable', l: 'Workable', hint: 'apply.workable.com/<slug>' },
   { v: 'workday', l: 'Workday', hint: '<tenant>.wdN.myworkdayjobs.com/<site>' },
+  { v: 'watch', l: 'Careers page (no feed)', hint: 'https://company.com/careers' },
 ]
 
 // Market-wide feeds. These were seeded once at install and had no way back
@@ -66,7 +67,15 @@ export default function Sources() {
     let kindToAdd = kind
     let slug = null
     let detectedLabel = null
-    if (needsToken) {
+    if (kind === 'watch') {
+      const pasted = token.trim()
+      if (!/^https?:\/\/\S+$/i.test(pasted)) {
+        setMsg('Paste the full careers page address, starting with https://')
+        return
+      }
+      slug = pasted
+      detectedLabel = new URL(pasted).hostname.replace(/^www\./, '')
+    } else if (needsToken) {
       const pasted = token.trim()
       if (pasted.includes('/') || pasted.includes('.')) {
         const parsed = parseBoardUrl(pasted, kind)
@@ -105,6 +114,11 @@ export default function Sources() {
   async function toggle(row) {
     await supabase.from('job_sources').update({ enabled: !row.enabled }).eq('id', row.id)
     setConfirmId(null)
+    load()
+  }
+
+  async function togglePriority(row) {
+    await supabase.from('job_sources').update({ priority: !row.priority }).eq('id', row.id)
     load()
   }
 
@@ -163,7 +177,9 @@ export default function Sources() {
             ? spec?.country
               ? 'One row per country — Adzuna runs a separate index for each.'
               : 'A single global feed; no slug needed. Its API key comes from the repo secrets.'
-            : 'Paste a company careers URL and the board type is detected for you — Greenhouse, Lever, Ashby, SmartRecruiters, Workable, or Workday. A bare slug works too, with the board type picked above.'}
+            : kind === 'watch'
+              ? 'For employers with no job feed. Paste the careers page address; each scan reads the job links on it. If the page builds its list in the browser you get a clear error. Star an employer to show its matches first.'
+              : 'Paste a company careers URL and the board type is detected for you — Greenhouse, Lever, Ashby, SmartRecruiters, Workable, or Workday. A bare slug works too, with the board type picked above.'}
         </p>
       </div>
 
@@ -172,6 +188,7 @@ export default function Sources() {
         <table className="tbl">
           <thead>
             <tr>
+              <th title="Employers you would leave for: their matches show first">Priority</th>
               <th>Source</th>
               <th>Kind</th>
               <th>Last OK</th>
@@ -183,6 +200,11 @@ export default function Sources() {
             {rows.map(r => (
               <Fragment key={r.id}>
                 <tr className={r.enabled ? '' : 'off'}>
+                  <td>
+                    <button className="btn ghost sm" aria-pressed={!!r.priority} title="Priority employer (a would-leave-for company)" onClick={() => togglePriority(r)}>
+                      {r.priority ? '★' : '☆'}
+                    </button>
+                  </td>
                   <td>
                     {r.label}
                     {r.last_error && <div className="err sm">{r.last_error}</div>}
@@ -207,7 +229,7 @@ export default function Sources() {
                 </tr>
                 {confirmId === r.id && (
                   <tr className="confirm-row">
-                    <td colSpan={5}>
+                    <td colSpan={6}>
                       <div className="confirm-box">
                         <p>
                           <strong>Remove {r.label} permanently?</strong> It disappears from this
