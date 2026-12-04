@@ -61,10 +61,18 @@ jobs:
   deploy:
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.first_try.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: build
     steps:
       - name: Deploy to GitHub Pages
+        id: first_try
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      # GitHub sometimes cannot see the uploaded site for a few seconds ("No artifacts named github-pages"): wait and try again
+      - if: steps.first_try.outcome == 'failure'
+        run: sleep 30
+      - name: Deploy to GitHub Pages (second try)
         id: deployment
+        if: steps.first_try.outcome == 'failure'
         uses: actions/deploy-pages@v5
