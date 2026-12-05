@@ -1,16 +1,22 @@
 name: Clean merged branches
 
-# Manual only: Actions, Clean merged branches, Run workflow.
+# Runs by itself every Sunday, and by hand: Actions, Clean merged branches, Run workflow. Same file in every repo.
 # Deletes a branch ONLY when no pull request from it is still open AND either (a) a pull request from it was merged
 # and the branch still points at that exact commit, or (b) it has no commits of its own (all already in the default
 # branch) and the default branch has moved on.
-# Never touches the default branch, gh-pages, or protected branches. Set DRY_RUN to "true" to only list.
+# Never touches the default branch, gh-pages, restore/* branches (kept on purpose as undo points) or protected
+# branches. Set dry_run to "true" to only list.
 on:
+  schedule:
+    - cron: '41 7 * * 0'
   workflow_dispatch:
     inputs:
       dry_run:
         description: "List only, delete nothing (true/false)"
         default: "false"
+      extra_branches:
+        description: "Optional: exact branch names to delete even though they have their own commits (space separated). Use only for branches the owner has approved."
+        default: ""
 
 permissions:
   contents: write
@@ -24,7 +30,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          DRY: ${{ inputs.dry_run }}
+          DRY: ${{ inputs.dry_run || 'false' }}
+          EXTRA: ${{ inputs.extra_branches || '' }}
         run: |
           set -u
           default=$(gh api "repos/$REPO" --jq .default_branch)
@@ -35,7 +42,12 @@ jobs:
           gh api "repos/$REPO/branches?per_page=100" --paginate --jq '.[] | select(.protected|not) | "\(.name) \(.commit.sha)"' > branches.txt
           del=0; keep=0
           while read -r name sha; do
-            case "$name" in "$default"|main|master|gh-pages) continue;; esac
+            case "$name" in "$default"|main|master|gh-pages|restore/*) continue;; esac
+            if [ -n "$EXTRA" ] && printf '%s\n' $EXTRA | grep -qxF -- "$name"; then
+              if [ "$DRY" = "true" ]; then echo "would delete (named by owner): $name"; else
+                gh api -X DELETE "repos/$REPO/git/refs/heads/$name" >/dev/null && echo "deleted (named by owner): $name"; fi
+              del=$((del+1)); continue
+            fi
             if grep -qx -- "$name" open.txt; then echo "keep (open PR): $name"; keep=$((keep+1)); continue; fi
             if grep -qx -- "$name $sha" merged.txt; then
               if [ "$DRY" = "true" ]; then echo "would delete: $name"; else
