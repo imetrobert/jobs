@@ -1,0 +1,4 @@
+Robot check before the free plan.
+@@@ APPEND: docs/HISTORY.md
+- 2026-12-05: first live change-file robot run in this repo (test from the final audit): applied, checked and committed by the robot.
+@@@ END
